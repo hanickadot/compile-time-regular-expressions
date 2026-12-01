@@ -249,4 +249,133 @@ TEST_MATCH(235, "[^]?", "");
 // issue #357 (unsigned chars vs signed chars)
 TEST_MATCH(236, "«««", "«««");
 
+// issue #360 (lookbehind with repeaters)
+TEST_SEARCH(237, "(?<=a{2})b", "aab");
+TEST_NOT_SEARCH(238, "(?<=a{2})b", "ab");
+TEST_SEARCH(239, "(?<=a{2})b", L"aab");
+TEST_NOT_SEARCH(240, "(?<=a{2})b", L"ab");
+TEST_SEARCH(241, "(?<=a{2})b", "aab"sv);
+TEST_SEARCH(242, "(?<=a{2})b", u8"aab");
+TEST_NOT_SEARCH(243, "(?<=a{2})b", u8"ab");
+
+TEST_SEARCH(244, "(?<!a{2})b", "ab");
+TEST_NOT_SEARCH(245, "(?<!a{2})b", "aab");
+TEST_SEARCH(246, "(?<!a{2})b", "b");
+
+TEST_SEARCH(247, "(?<=a{2,4})b", "aab");
+TEST_SEARCH(248, "(?<=a{2,4})b", "aaaab");
+TEST_NOT_SEARCH(249, "(?<=a{2,4})b", "ab");
+TEST_SEARCH(250, "(?<=a{1,})b", "aaab");
+TEST_NOT_SEARCH(251, "(?<=a{1,})b", "b");
+
+TEST_SEARCH(252, "(?<=a+)b", "aab");
+TEST_NOT_SEARCH(253, "(?<=a+)b", "b");
+TEST_SEARCH(254, "(?<=a*)b", "b");
+TEST_SEARCH(255, "(?<=a*)b", "aab");
+TEST_SEARCH(256, "(?<=a?)b", "b");
+TEST_SEARCH(257, "(?<=a?)b", "ab");
+
+TEST_SEARCH(258, "(?<=a+?)b", "aab");
+TEST_NOT_SEARCH(259, "(?<=a+?)b", "b");
+TEST_SEARCH(260, "(?<=a*?)b", "b");
+TEST_SEARCH(261, "(?<=a??" ")b", "ab");
+TEST_SEARCH(262, "(?<=a{2,4}?)b", "aaab");
+TEST_NOT_SEARCH(263, "(?<=a{2,4}?)b", "ab");
+
+TEST_SEARCH(264, "(?<=a++)b", "aab");
+TEST_NOT_SEARCH(265, "(?<=a++)b", "b");
+TEST_SEARCH(266, "(?<=a*+)b", "b");
+TEST_SEARCH(267, "(?<=a?+)b", "ab");
+TEST_SEARCH(268, "(?<=a{2,4}+)b", "aaab");
+TEST_NOT_SEARCH(269, "(?<=a{2,4}+)b", "ab");
+
+// backtracking greedy repeat inside lookbehind (colliding first sets)
+TEST_SEARCH(270, "(?<=aa{1,3})b", "aab");
+TEST_NOT_SEARCH(271, "(?<=aa{1,3})b", "ab");
+TEST_SEARCH(272, "(?<=aa+)b", "aab");
+TEST_NOT_SEARCH(273, "(?<=aa+)b", "ab");
+TEST_SEARCH(274, "(?<=a+a)b", "aab");
+
+// groups, alternations, concatenations inside lookbehind
+TEST_SEARCH(275, "(?<=(?:ab){2})c", "ababc");
+TEST_NOT_SEARCH(276, "(?<=(?:ab){2})c", "abc");
+TEST_NOT_SEARCH(277, "(?<=(?:ab){2})c", "baabc");
+TEST_SEARCH(278, "(?<=(ab){2})c", "ababc");
+TEST_NOT_SEARCH(279, "(?<=(ab){2})c", "abc");
+TEST_NOT_SEARCH(280, "(?<!(ab){2})c", "ababc");
+TEST_SEARCH(281, "(?<!(ab){2})c", "abc");
+TEST_SEARCH(282, "(?<=a{2}|b{3})c", "aac");
+TEST_SEARCH(283, "(?<=a{2}|b{3})c", "bbbc");
+TEST_NOT_SEARCH(284, "(?<=a{2}|b{3})c", "bbc");
+TEST_MATCH(285, "a+(?<=a{2})b", "aab");
+TEST_NOT_MATCH(286, "a+(?<=a{2})b", "ab");
+TEST_MATCH(287, "(?>a+)(?<=a{2})b", "aab");
+TEST_SEARCH(288, "(?<=(?>a+))b", "aab");
+
+#if CTRE_CNTTP_COMPILER_CHECK
+static_assert(ctre::search<"(?<=(ab))c">("abc"sv).get<1>() == "ab"sv);
+static_assert(ctre::search<"(?<=(ab){2})c">("ababc"sv).get<1>() == "ab"sv);
+static_assert(ctre::search<"(?<=(a)(b))c">("abc"sv).get<1>() == "a"sv);
+static_assert(ctre::search<"(?<=(a)(b))c">("abc"sv).get<2>() == "b"sv);
+static_assert(ctre::search<"(?<=(?<pair>ab))c">("abc"sv).get<"pair">() == "ab"sv);
+static_assert(ctre::match<"(x)a+(?<=a{2})b">("xaab"sv).get<1>() == "x"sv);
+static_assert(ctre::match<"(a+)(?<=a{2})(b)">("aab"sv).get<1>() == "aa"sv);
+static_assert(ctre::match<"(a+)(?<=a{2})(b)">("aab"sv).get<2>() == "b"sv);
+static_assert(ctre::search<"([a-z]+)(?<=\\g{1})b">("ab"sv).get<1>() == "a"sv);
+static_assert(ctre::search<"(?<=a{2})b">("aab"sv) == "b"sv);
+static_assert(!ctre::search<"(?<!(ab){2})c">("abc"sv).get<1>());
+static_assert(!ctre::search<"(?<=(a)?)b">("b"sv).get<1>());
+static_assert(ctre::search<"(?<=(a{2,4}))b">("aaaab"sv).get<1>() == "aaaa"sv);
+static_assert(ctre::search<"(?<=(a{2,4}?))b">("aaaab"sv).get<1>() == "aa"sv);
+static_assert([]() constexpr {
+	auto m = ctre::search<"(?<=x(a)|y(a))c">("yac"sv);
+	return static_cast<bool>(m) && !m.get<1>() && m.get<2>() == "a"sv;
+}());
+static_assert([]() constexpr {
+	auto m = ctre::search<"(?<=x(a)|y(a))c">("xac"sv);
+	return static_cast<bool>(m) && m.get<1>() == "a"sv && !m.get<2>();
+}());
+static_assert([]() constexpr {
+	auto m = ctre::search<"(?<=())a">("a"sv);
+	return static_cast<bool>(m) && static_cast<bool>(m.get<1>()) && m.get<1>().view().empty();
+}());
+#if defined(__cpp_char8_t) && __cpp_char8_t >= 201811 && defined(CTRE_ENABLE_UTF8_RANGE)
+static_assert(ctre::search<"(?<=(ab))c">(u8"abc").get<1>() == u8"ab"sv);
+static_assert(ctre::search<"([a-z]+)(?<=\\g{1})b">(u8"ab"sv));
+static_assert(!ctre::search<"(a)(?<!\\g{1})b">(u8"ab"sv));
+static_assert(ctre::search<"(a)x(?<!\\g{1})b">(u8"axb"sv));
+static_assert(ctre::search<u8"(αβ)(?<=\\g{1})γ">(u8"αβγ"sv));
+static_assert(ctre::search<"()(?<=\\g{1})a">(u8"a"sv));
+static_assert([]() constexpr {
+	auto m = ctre::search<"(a)b(?<=(b))c">(u8"abc"sv);
+	return static_cast<bool>(m) && m.get<1>() == u8"a"sv && m.get<2>() == u8"b"sv;
+}());
+static_assert(ctre::search<u8"(?<=α{2})β">(u8"ααβ"sv));
+static_assert(!ctre::search<u8"(?<=α{2})β">(u8"αβ"sv));
+static_assert(ctre::search<u8"(?<=(αβ))γ">(u8"αβγ"sv).get<1>() == u8"αβ"sv);
+static_assert(ctre::search<u8"(?<=(😀a))x">(u8"😀ax"sv).get<1>() == u8"😀a"sv);
+#endif
+static_assert([]() constexpr {
+	auto [whole, g1, g2] = ctre::search<"(?<=(a)(b))c">("abc"sv);
+	return whole == "c"sv && g1 == "a"sv && g2 == "b"sv;
+}());
+static_assert([]() constexpr {
+	size_t count = 0;
+	for (auto m : ctre::search_all<"(?<=a{2})b">("aab_ab_aaab"sv)) {
+		if (m.view() != "b"sv) return false;
+		++count;
+	}
+	return count == 2;
+}());
+static_assert([]() constexpr {
+	size_t count = 0;
+	for (auto m : ctre::search_all<L"(?<=a{2})b">(L"aab")) {
+		if (m.view() != L"b"sv) return false;
+		++count;
+	}
+	return count == 1;
+}());
+#endif
+
+
 

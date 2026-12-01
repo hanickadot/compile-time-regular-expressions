@@ -280,3 +280,10 @@ static_assert(same_f(CTRE_GEN("(?<!ab|cd)"), ctre::lookbehind_negative<ctre::sel
 
 static_assert(same_f(CTRE_GEN("(?<=(ab))"), ctre::lookbehind_positive<ctre::capture<1, ctre::string<'b','a'>>>()));
 static_assert(same_f(CTRE_GEN("(?<!(ab))"), ctre::lookbehind_negative<ctre::capture<1, ctre::string<'b','a'>>>()));
+
+static_assert(same_f(CTRE_GEN("(?<=a{2})"), ctre::lookbehind_positive<ctre::repeat<2, 2, ctre::character<'a'>>>()));
+static_assert(same_f(CTRE_GEN("(?<!a{2})"), ctre::lookbehind_negative<ctre::repeat<2, 2, ctre::character<'a'>>>()));
+static_assert(same_f(CTRE_GEN("(?<=(?:ab){2})"), ctre::lookbehind_positive<ctre::repeat<2, 2, ctre::string<'b','a'>>>()));
+static_assert(same_f(CTRE_GEN("(?<=(ab){2})"), ctre::lookbehind_positive<ctre::repeat<2, 2, ctre::capture<1, ctre::string<'b','a'>>>>()));
+static_assert(same_f(CTRE_GEN("(?<=(?:ab)+?)"), ctre::lookbehind_positive<ctre::lazy_plus<ctre::string<'b','a'>>>()));
+static_assert(same_f(CTRE_GEN("(?<=(?:ab)++)"), ctre::lookbehind_positive<ctre::possessive_plus<ctre::string<'b','a'>>>()));
