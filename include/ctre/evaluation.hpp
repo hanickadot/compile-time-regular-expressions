@@ -7,6 +7,7 @@
 #include "starts_with_anchor.hpp"
 #include "utility.hpp"
 #include "return_type.hpp"
+#include "utf8.hpp"
 #include "find_captures.hpp"
 #include "first.hpp"
 #ifndef CTRE_IN_A_MODULE
@@ -523,12 +524,60 @@ constexpr bool is_at_least_bidirectional(std::bidirectional_iterator_tag) {
 	return true;
 }
 
+template <size_t Id, typename TargetIterator, typename SourceIterator, typename BeginIterator, typename... Captures>
+constexpr CTRE_FORCE_INLINE void copy_capture_to_reverse(regex_results<std::reverse_iterator<TargetIterator>, Captures...> & rev_captures, const regex_results<SourceIterator, Captures...> & captures, [[maybe_unused]] const BeginIterator begin) noexcept {
+	if (const auto cap = captures.template get<Id>()) {
+#if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
+		if constexpr (std::is_same_v<TargetIterator, utf8_iterator> && std::is_same_v<SourceIterator, const char8_t *> && std::is_same_v<BeginIterator, utf8_iterator>) {
+			rev_captures.template start_capture<Id>(std::make_reverse_iterator(utf8_iterator{cap.end(), begin.end}));
+			rev_captures.template end_capture<Id>(std::make_reverse_iterator(utf8_iterator{cap.begin(), begin.end}));
+		} else
+#endif
+		{
+			rev_captures.template start_capture<Id>(std::make_reverse_iterator(cap.end()));
+			rev_captures.template end_capture<Id>(std::make_reverse_iterator(cap.begin()));
+		}
+	}
+}
+
+template <typename TargetIterator, typename SourceIterator, typename BeginIterator, typename... Captures>
+constexpr CTRE_FORCE_INLINE auto make_reverse_captures([[maybe_unused]] const regex_results<SourceIterator, Captures...> & captures, [[maybe_unused]] const BeginIterator begin) noexcept {
+	regex_results<std::reverse_iterator<TargetIterator>, Captures...> rev_captures{};
+	if constexpr (sizeof...(Captures) > 0) {
+#if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
+		if constexpr (std::is_same_v<TargetIterator, SourceIterator> || (std::is_same_v<TargetIterator, utf8_iterator> && std::is_same_v<SourceIterator, const char8_t *> && std::is_same_v<BeginIterator, utf8_iterator>)) {
+			(copy_capture_to_reverse<Captures::template storage<SourceIterator>::get_id()>(rev_captures, captures, begin), ...);
+		}
+#else
+		if constexpr (std::is_same_v<TargetIterator, SourceIterator>) {
+			(copy_capture_to_reverse<Captures::template storage<SourceIterator>::get_id()>(rev_captures, captures, begin), ...);
+		}
+#endif
+	}
+	return rev_captures;
+}
+
+template <size_t Id, typename TargetIterator, typename RevIterator, typename... Captures>
+constexpr CTRE_FORCE_INLINE void copy_capture_from_reverse(regex_results<TargetIterator, Captures...> & captures, const regex_results<std::reverse_iterator<RevIterator>, Captures...> & rev_captures) noexcept {
+	if (const auto cap = rev_captures.template get<Id>()) {
+		captures.template start_capture<Id>(cap.end().base());
+		captures.template end_capture<Id>(cap.begin().base());
+	}
+}
+
+template <typename TargetIterator, typename RevIterator, typename... Captures>
+constexpr CTRE_FORCE_INLINE void update_captures_from_reverse([[maybe_unused]] regex_results<TargetIterator, Captures...> & captures, [[maybe_unused]] const regex_results<std::reverse_iterator<RevIterator>, Captures...> & rev_captures) noexcept {
+	if constexpr (sizeof...(Captures) > 0) {
+		(copy_capture_from_reverse<Captures::template storage<TargetIterator>::get_id()>(captures, rev_captures), ...);
+	}
+}
+
 template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Content, typename... Tail> 
 constexpr CTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<lookbehind_positive<Content...>, Tail...>) noexcept {
 	static_assert(is_at_least_bidirectional(typename std::iterator_traits<Iterator>::iterator_category{}), "to use lookbehind you must provide bi-directional iterator");
 	
-	if (auto lookbehind_result = evaluate(std::make_reverse_iterator(last), std::make_reverse_iterator(current), std::make_reverse_iterator(begin), f, captures, ctll::list<sequence<Content...>, end_lookbehind_mark>())) {
-		captures = lookbehind_result.unmatch();
+	if (auto lookbehind_result = evaluate(std::make_reverse_iterator(last), std::make_reverse_iterator(current), std::make_reverse_iterator(begin), f, make_reverse_captures<Iterator>(captures, begin), ctll::list<sequence<Content...>, end_lookbehind_mark>())) {
+		update_captures_from_reverse(captures, lookbehind_result);
 		return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
 	} else {
 		return not_matched;
@@ -540,7 +589,7 @@ template <typename R, typename BeginIterator, typename Iterator, typename EndIte
 constexpr CTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<lookbehind_negative<Content...>, Tail...>) noexcept {
 	static_assert(is_at_least_bidirectional(typename std::iterator_traits<Iterator>::iterator_category{}), "to use negative lookbehind you must provide bi-directional iterator");
 	
-	if (auto lookbehind_result = evaluate(std::make_reverse_iterator(last), std::make_reverse_iterator(current), std::make_reverse_iterator(begin), f, captures, ctll::list<sequence<Content...>, end_lookbehind_mark>())) {
+	if (auto lookbehind_result = evaluate(std::make_reverse_iterator(last), std::make_reverse_iterator(current), std::make_reverse_iterator(begin), f, make_reverse_captures<Iterator>(captures, begin), ctll::list<sequence<Content...>, end_lookbehind_mark>())) {
 		return not_matched;
 	} else {
 		return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
