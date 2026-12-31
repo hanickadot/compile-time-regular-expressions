@@ -1,3 +1,4 @@
+#include <ctre.hpp>
 #include <ctre/utf8.hpp>
 #include <algorithm>
 
@@ -29,6 +30,20 @@ constexpr bool call_test(std::u8string_view a, std::u32string_view b) {
 #else
 
 #define UNICODE_TEST(a) do { } while (false)
+
+#endif
+
+#ifdef CTRE_ENABLE_UTF8_RANGE
+
+#ifdef __cpp_char8_t
+constexpr bool u8string_view_length_respected() {
+	char8_t data[] = u8"test.google.com @@@@";
+	const std::u8string_view domain{data, 15};
+	auto m = ctre::match<R"(^[\S\s]*?([^\.]+\.[^\.]+)$)">(domain);
+	return m && m.to_view().size() == 15u && m.get<1>().to_view().size() == 10u;
+}
+static_assert(u8string_view_length_respected());
+#endif
 
 #endif
 
