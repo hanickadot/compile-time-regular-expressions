@@ -4851,14 +4851,15 @@ constexpr CTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator curre
 		
 			if (!inner_result) return not_matched;
 		
-			auto outer_result = evaluate(begin, inner_result.get_end_position(), last, consumed_something(f), inner_result.unmatch(), ctll::list<Tail...>());
+			current = inner_result.get_end_position();
+		
+			auto outer_result = evaluate(begin, current, last, consumed_something(f), inner_result.unmatch(), ctll::list<Tail...>());
 		
 			if (outer_result) {
 				return outer_result;
 			}
 		
 			captures = inner_result.unmatch();
-			current = inner_result.get_end_position();
 		
 			++i;
 		}
